@@ -362,9 +362,30 @@ main { max-width: 1120px; margin: 0 auto; padding: 16px; }
 .quiz-opt.wrong { background: var(--warn-dim); border-color: var(--warn); color: var(--warn); }
 
 .hidden { display: none !important; }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
+  main { padding: 12px 12px 84px; }
   .flashcard-actions { grid-template-columns: 1fr 1fr; }
   .unit-grid { grid-template-columns: 1fr 1fr; }
+  .word-table thead { display: none; }
+  .word-table, .word-table tbody, .word-table tr, .word-table td { display: block; width: 100%; }
+  .word-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    grid-template-areas:
+      "de speak state"
+      "ko ko ko";
+    align-items: center;
+    gap: 6px 8px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .word-table tr:last-child { border-bottom: none; }
+  .word-table td { padding: 0; border-bottom: none; }
+  .word-table td:nth-child(1) { grid-area: de; font-size: 16px; word-break: break-word; }
+  .word-table td:nth-child(2) { grid-area: ko; font-size: 14px; color: var(--muted); word-break: keep-all; line-height: 1.45; }
+  .word-table td:nth-child(3) { grid-area: speak; }
+  .word-table td:nth-child(4) { grid-area: state; }
+  .word-table button { white-space: nowrap; }
 }
 </style>
 </head>
