@@ -122,11 +122,18 @@ main { max-width: 1120px; margin: 0 auto; padding: 16px; }
 .search-input:focus { border-color: var(--accent); }
 .range-tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   gap: 6px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+  padding-bottom: 2px;
 }
+.range-tabs::-webkit-scrollbar { display: none; }
 .range-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 6px 11px;
   font-size: 12px;
   font-weight: 700;
@@ -525,16 +532,16 @@ const UNITS = [];
 RAW_UNITS.forEach(u => {
   const n = u.n;
   if (n <= 10) {
-    UNITS.push({ id: `S1-${n}`, sec: 1, unit: n, cefr: 'Intro', label: `S1 · U${n}`, t: u.t, s: u.s, w: u.w });
+    UNITS.push({ id: `S1-${n}`, sec: 1, unit: n, cefr: 'Intro', label: `SECTION 01 · UNIT ${n}`, t: u.t, s: u.s, w: u.w });
   } else if (n <= 40) {
     const unit = n - 10;
-    UNITS.push({ id: `S2-${unit}`, sec: 2, unit, cefr: 'A1', label: `S2 · U${unit}`, t: u.t, s: u.s, w: u.w });
+    UNITS.push({ id: `S2-${unit}`, sec: 2, unit, cefr: 'A1', label: `SECTION 02 · UNIT ${unit}`, t: u.t, s: u.s, w: u.w });
   } else if (n <= 70) {
     const unit = n - 40;
-    UNITS.push({ id: `S3-${unit}`, sec: 3, unit, cefr: 'A1', label: `S3 · U${unit}`, t: u.t, s: u.s, w: u.w });
+    UNITS.push({ id: `S3-${unit}`, sec: 3, unit, cefr: 'A1', label: `SECTION 03 · UNIT ${unit}`, t: u.t, s: u.s, w: u.w });
   } else if (n <= 130) {
     const unit = n - 70;
-    UNITS.push({ id: `S4-${unit}`, sec: 4, unit, cefr: 'A2', label: `S4 · U${unit}`, t: u.t, s: u.s, w: u.w });
+    UNITS.push({ id: `S4-${unit}`, sec: 4, unit, cefr: 'A2', label: `SECTION 04 · UNIT ${unit}`, t: u.t, s: u.s, w: u.w });
   } else {
     let sec, baseIdx, cefr;
     if (n <= 180) { sec = 5; baseIdx = n - 131; cefr = 'B1'; }
@@ -553,7 +560,7 @@ RAW_UNITS.forEach(u => {
         sec,
         unit,
         cefr,
-        label: `S${sec} · U${unit}`,
+        label: `SECTION 0${sec} · UNIT ${unit}`,
         t: `${u.t} (${k + 1}/5)`,
         s: u.s,
         w: slice.length ? slice : u.w.slice(0, 1)
@@ -625,26 +632,26 @@ themeBtn.onclick = () => {
 
 // Range tabs & Section navigation
 const SECTIONS = [
-  { sec: 1, title: 'S1', desc: '기초 인사 및 필수 표현', count: 10 },
-  { sec: 2, title: 'S2', desc: '기초 일상 회화 1', count: 30 },
-  { sec: 3, title: 'S3', desc: '기초 일상 회화 2', count: 30 },
-  { sec: 4, title: 'S4', desc: '일상 주제 확장', count: 60 },
-  { sec: 5, title: 'S5', desc: '생활 속 독일어 1', count: 250 },
-  { sec: 6, title: 'S6', desc: '생활 속 독일어 2', count: 250 },
-  { sec: 7, title: 'S7', desc: '추상적 주제와 의견', count: 200 },
-  { sec: 8, title: 'S8', desc: '심화 주제와 토론', count: 200 }
+  { sec: 1, title: 'SECTION 01', desc: '기초 인사 및 필수 표현', count: 10 },
+  { sec: 2, title: 'SECTION 02', desc: '기초 일상 회화 1', count: 30 },
+  { sec: 3, title: 'SECTION 03', desc: '기초 일상 회화 2', count: 30 },
+  { sec: 4, title: 'SECTION 04', desc: '일상 주제 확장', count: 60 },
+  { sec: 5, title: 'SECTION 05', desc: '생활 속 독일어 1', count: 250 },
+  { sec: 6, title: 'SECTION 06', desc: '생활 속 독일어 2', count: 250 },
+  { sec: 7, title: 'SECTION 07', desc: '추상적 주제와 의견', count: 200 },
+  { sec: 8, title: 'SECTION 08', desc: '심화 주제와 토론', count: 200 }
 ];
 
 const RANGES = [
-  ['sections', 'S1 ~ S8 전체'],
-  ['sec-1', 'S1'],
-  ['sec-2', 'S2'],
-  ['sec-3', 'S3'],
-  ['sec-4', 'S4'],
-  ['sec-5', 'S5'],
-  ['sec-6', 'S6'],
-  ['sec-7', 'S7'],
-  ['sec-8', 'S8'],
+  ['sections', 'ALL SECTIONS'],
+  ['sec-1', 'SECTION 01'],
+  ['sec-2', 'SECTION 02'],
+  ['sec-3', 'SECTION 03'],
+  ['sec-4', 'SECTION 04'],
+  ['sec-5', 'SECTION 05'],
+  ['sec-6', 'SECTION 06'],
+  ['sec-7', 'SECTION 07'],
+  ['sec-8', 'SECTION 08'],
   ['review', '복습 필요']
 ];
 currentRange = 'sections';
