@@ -404,13 +404,22 @@ main { max-width: 1120px; margin: 0 auto; padding: 16px; }
 </header>
 
 <main>
-  <!-- Home View -->
+  <!-- Home View: Sections S1~S8 -->
   <section id="homeView">
     <div class="toolbar">
-      <input type="text" id="searchInput" class="search-input" placeholder="단어(독일어/한국어) 또는 유닛 번호·제목 검색...">
+      <input type="text" id="searchInput" class="search-input" placeholder="단어(독일어/한국어) 또는 섹션·유닛 검색...">
     </div>
     <div id="searchResults" class="search-results hidden"></div>
     <div class="range-tabs" id="rangeTabs"></div>
+    <div id="sectionHeader" class="study-header hidden" style="margin-top:4px">
+      <div class="study-title-wrap">
+        <button class="back-btn" id="secBackBtn">전체 섹션</button>
+        <div>
+          <div class="study-title" id="secTitle"></div>
+          <div class="study-sub" id="secSub"></div>
+        </div>
+      </div>
+    </div>
     <div class="unit-grid" id="unitGrid"></div>
   </section>
 
@@ -614,19 +623,32 @@ themeBtn.onclick = () => {
   themeBtn.textContent = isLight ? '다크 모드' : '라이트 모드';
 };
 
-// Range tabs
+// Range tabs & Section navigation
+const SECTIONS = [
+  { sec: 1, title: 'S1', desc: '기초 인사 및 필수 표현', count: 10 },
+  { sec: 2, title: 'S2', desc: '기초 일상 회화 1', count: 30 },
+  { sec: 3, title: 'S3', desc: '기초 일상 회화 2', count: 30 },
+  { sec: 4, title: 'S4', desc: '일상 주제 확장', count: 60 },
+  { sec: 5, title: 'S5', desc: '생활 속 독일어 1', count: 250 },
+  { sec: 6, title: 'S6', desc: '생활 속 독일어 2', count: 250 },
+  { sec: 7, title: 'S7', desc: '추상적 주제와 의견', count: 200 },
+  { sec: 8, title: 'S8', desc: '심화 주제와 토론', count: 200 }
+];
+
 const RANGES = [
-  ['all', '전체 (1,030유닛)'],
-  ['sec-1', 'S1 (10)'],
-  ['sec-2', 'S2 (30)'],
-  ['sec-3', 'S3 (30)'],
-  ['sec-4', 'S4 (60)'],
-  ['sec-5', 'S5 (250)'],
-  ['sec-6', 'S6 (250)'],
-  ['sec-7', 'S7 (200)'],
-  ['sec-8', 'S8 (200)'],
+  ['sections', 'S1 ~ S8 전체'],
+  ['sec-1', 'S1'],
+  ['sec-2', 'S2'],
+  ['sec-3', 'S3'],
+  ['sec-4', 'S4'],
+  ['sec-5', 'S5'],
+  ['sec-6', 'S6'],
+  ['sec-7', 'S7'],
+  ['sec-8', 'S8'],
   ['review', '복습 필요']
 ];
+currentRange = 'sections';
+
 function renderRangeTabs() {
   const el = document.getElementById('rangeTabs');
   el.innerHTML = RANGES.map(([id, label]) =>
@@ -637,9 +659,58 @@ function renderRangeTabs() {
   });
 }
 
+document.getElementById('secBackBtn').onclick = () => {
+  currentRange = 'sections';
+  renderRangeTabs();
+  renderUnits();
+};
+
 function renderUnits() {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
   const grid = document.getElementById('unitGrid');
+  const secHeader = document.getElementById('sectionHeader');
+
+  // Show 8 Section cards on default home view (when not searching)
+  if (currentRange === 'sections' && !q) {
+    secHeader.classList.add('hidden');
+    grid.innerHTML = SECTIONS.map(s => {
+      const secUnits = UNITS.filter(u => u.sec === s.sec);
+      const totalW = secUnits.reduce((a, u) => a + u.w.length, 0);
+      const knownW = secUnits.reduce((a, u) => a + u.w.filter(w => getWordState(u.id, w[0]) === 'known').length, 0);
+      const pct = totalW ? Math.round((knownW / totalW) * 100) : 0;
+      return `
+        <div class="unit-card" data-sec="${s.sec}">
+          <div class="unit-top">
+            <span class="unit-num">${s.title}</span>
+            <span class="unit-count">${s.count}유닛 · ${knownW}/${totalW}</span>
+          </div>
+          <div class="unit-title">${s.desc}</div>
+          <div class="unit-sub">Unit 1 ~ Unit ${s.count}</div>
+          <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
+        </div>
+      `;
+    }).join('');
+    grid.querySelectorAll('.unit-card').forEach(c => {
+      c.onclick = () => {
+        currentRange = 'sec-' + c.dataset.sec;
+        renderRangeTabs();
+        renderUnits();
+        window.scrollTo(0, 0);
+      };
+    });
+    return;
+  }
+
+  if (currentRange.startsWith('sec-') && !q) {
+    const secNum = Number(currentRange.split('-')[1]);
+    const info = SECTIONS.find(s => s.sec === secNum);
+    secHeader.classList.remove('hidden');
+    document.getElementById('secTitle').textContent = `${info.title} · ${info.desc}`;
+    document.getElementById('secSub').textContent = `총 ${info.count}개 유닛 (Unit 1 ~ Unit ${info.count})`;
+  } else {
+    secHeader.classList.add('hidden');
+  }
+
   const filtered = UNITS.filter(u => {
     if (currentRange === 'review') {
       const hasUnknown = u.w.some(w => getWordState(u.id, w[0]) === 'unknown');
@@ -649,16 +720,17 @@ function renderUnits() {
       if (u.sec !== secNum) return false;
     }
     if (!q) return true;
-    return u.id.toLowerCase().includes(q) || u.label.toLowerCase().includes(q) || u.s.toLowerCase().includes(q) || u.t.toLowerCase().includes(q);
+    return u.id.toLowerCase().includes(q) || (`unit ${u.unit}`).includes(q) || u.label.toLowerCase().includes(q) || u.s.toLowerCase().includes(q) || u.t.toLowerCase().includes(q);
   });
 
   grid.innerHTML = filtered.map(u => {
     const knownCnt = u.w.filter(w => getWordState(u.id, w[0]) === 'known').length;
     const pct = Math.round((knownCnt / u.w.length) * 100);
+    const displayNum = currentRange.startsWith('sec-') && !q ? `Unit ${u.unit}` : `${u.label}`;
     return `
       <div class="unit-card" data-id="${u.id}">
         <div class="unit-top">
-          <span class="unit-num">${u.label}</span>
+          <span class="unit-num">${displayNum}</span>
           <span class="unit-count">${knownCnt}/${u.w.length}</span>
         </div>
         <div class="unit-title">${u.t}</div>
