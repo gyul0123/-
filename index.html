@@ -509,8 +509,51 @@ main { max-width: 1120px; margin: 0 auto; padding: 16px; }
 
 <script src="vocab.js"></script>
 <script>
-const UNITS = window.DE_VOCAB || [];
-const STORAGE_KEY = 'de310_progress_v1';
+const RAW_UNITS = window.DE_VOCAB || [];
+
+// Expand 310 skills into exact 1,030 Duolingo app units (S1~S8)
+const UNITS = [];
+RAW_UNITS.forEach(u => {
+  const n = u.n;
+  if (n <= 10) {
+    UNITS.push({ id: `S1-${n}`, sec: 1, unit: n, cefr: 'Intro', label: `S1 · U${n}`, t: u.t, s: u.s, w: u.w });
+  } else if (n <= 40) {
+    const unit = n - 10;
+    UNITS.push({ id: `S2-${unit}`, sec: 2, unit, cefr: 'A1', label: `S2 · U${unit}`, t: u.t, s: u.s, w: u.w });
+  } else if (n <= 70) {
+    const unit = n - 40;
+    UNITS.push({ id: `S3-${unit}`, sec: 3, unit, cefr: 'A1', label: `S3 · U${unit}`, t: u.t, s: u.s, w: u.w });
+  } else if (n <= 130) {
+    const unit = n - 70;
+    UNITS.push({ id: `S4-${unit}`, sec: 4, unit, cefr: 'A2', label: `S4 · U${unit}`, t: u.t, s: u.s, w: u.w });
+  } else {
+    let sec, baseIdx, cefr;
+    if (n <= 180) { sec = 5; baseIdx = n - 131; cefr = 'B1'; }
+    else if (n <= 230) { sec = 6; baseIdx = n - 181; cefr = 'B1'; }
+    else if (n <= 270) { sec = 7; baseIdx = n - 231; cefr = 'B2'; }
+    else { sec = 8; baseIdx = n - 271; cefr = 'B2'; }
+
+    const total = u.w.length;
+    for (let k = 0; k < 5; k++) {
+      const start = Math.floor((k * total) / 5);
+      const end = Math.floor(((k + 1) * total) / 5);
+      const slice = u.w.slice(start, end);
+      const unit = baseIdx * 5 + k + 1;
+      UNITS.push({
+        id: `S${sec}-${unit}`,
+        sec,
+        unit,
+        cefr,
+        label: `S${sec} · U${unit}`,
+        t: `${u.t} (${k + 1}/5)`,
+        s: u.s,
+        w: slice.length ? slice : u.w.slice(0, 1)
+      });
+    }
+  }
+});
+
+const STORAGE_KEY = 'de310_progress_v2';
 let progress = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
 let currentRange = 'all';
 let currentUnit = null;
@@ -530,16 +573,16 @@ function saveProgress() {
   updateGlobalStats();
 }
 
-function wordKey(unitNum, word) {
-  return unitNum + '::' + word;
+function wordKey(unitId, word) {
+  return unitId + '::' + word;
 }
 
-function getWordState(unitNum, word) {
-  return progress[wordKey(unitNum, word)] || null; // 'known' | 'unknown' | null
+function getWordState(unitId, word) {
+  return progress[wordKey(unitId, word)] || null;
 }
 
-function setWordState(unitNum, word, state) {
-  const k = wordKey(unitNum, word);
+function setWordState(unitId, word, state) {
+  const k = wordKey(unitId, word);
   if (!state) delete progress[k];
   else progress[k] = state;
   saveProgress();
@@ -571,39 +614,17 @@ themeBtn.onclick = () => {
   themeBtn.textContent = isLight ? '다크 모드' : '라이트 모드';
 };
 
-// App-based Section & Unit mapping (S1~S8, 1030 units total)
-function getAppLabel(n) {
-  if (n <= 10) return { sec: 1, label: `S1 · U${n}`, cefr: 'Intro' };
-  if (n <= 40) return { sec: 2, label: `S2 · U${n - 10}`, cefr: 'A1' };
-  if (n <= 70) return { sec: 3, label: `S3 · U${n - 40}`, cefr: 'A1' };
-  if (n <= 130) return { sec: 4, label: `S4 · U${n - 70}`, cefr: 'A2' };
-  if (n <= 180) {
-    const idx = n - 131;
-    return { sec: 5, label: `S5 · U${idx * 5 + 1}~${(idx + 1) * 5}`, cefr: 'B1' };
-  }
-  if (n <= 230) {
-    const idx = n - 181;
-    return { sec: 6, label: `S6 · U${idx * 5 + 1}~${(idx + 1) * 5}`, cefr: 'B1' };
-  }
-  if (n <= 270) {
-    const idx = n - 231;
-    return { sec: 7, label: `S7 · U${idx * 5 + 1}~${(idx + 1) * 5}`, cefr: 'B2' };
-  }
-  const idx = n - 271;
-  return { sec: 8, label: `S8 · U${idx * 5 + 1}~${(idx + 1) * 5}`, cefr: 'B2' };
-}
-
 // Range tabs
 const RANGES = [
   ['all', '전체 (1,030유닛)'],
-  ['sec-1', 'S1 · Intro'],
-  ['sec-2', 'S2 · A1'],
-  ['sec-3', 'S3 · A1'],
-  ['sec-4', 'S4 · A2'],
-  ['sec-5', 'S5 · B1'],
-  ['sec-6', 'S6 · B1'],
-  ['sec-7', 'S7 · B2'],
-  ['sec-8', 'S8 · B2'],
+  ['sec-1', 'S1 (10)'],
+  ['sec-2', 'S2 (30)'],
+  ['sec-3', 'S3 (30)'],
+  ['sec-4', 'S4 (60)'],
+  ['sec-5', 'S5 (250)'],
+  ['sec-6', 'S6 (250)'],
+  ['sec-7', 'S7 (200)'],
+  ['sec-8', 'S8 (200)'],
   ['review', '복습 필요']
 ];
 function renderRangeTabs() {
@@ -620,37 +641,35 @@ function renderUnits() {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
   const grid = document.getElementById('unitGrid');
   const filtered = UNITS.filter(u => {
-    const app = getAppLabel(u.n);
     if (currentRange === 'review') {
-      const hasUnknown = u.w.some(w => getWordState(u.n, w[0]) === 'unknown');
+      const hasUnknown = u.w.some(w => getWordState(u.id, w[0]) === 'unknown');
       if (!hasUnknown) return false;
     } else if (currentRange.startsWith('sec-')) {
       const secNum = Number(currentRange.split('-')[1]);
-      if (app.sec !== secNum) return false;
+      if (u.sec !== secNum) return false;
     }
     if (!q) return true;
-    return String(u.n).includes(q) || app.label.toLowerCase().includes(q) || u.s.toLowerCase().includes(q) || u.t.toLowerCase().includes(q);
+    return u.id.toLowerCase().includes(q) || u.label.toLowerCase().includes(q) || u.s.toLowerCase().includes(q) || u.t.toLowerCase().includes(q);
   });
 
   grid.innerHTML = filtered.map(u => {
-    const app = getAppLabel(u.n);
-    const knownCnt = u.w.filter(w => getWordState(u.n, w[0]) === 'known').length;
+    const knownCnt = u.w.filter(w => getWordState(u.id, w[0]) === 'known').length;
     const pct = Math.round((knownCnt / u.w.length) * 100);
     return `
-      <div class="unit-card" data-n="${u.n}">
+      <div class="unit-card" data-id="${u.id}">
         <div class="unit-top">
-          <span class="unit-num">${app.label}</span>
+          <span class="unit-num">${u.label}</span>
           <span class="unit-count">${knownCnt}/${u.w.length}</span>
         </div>
         <div class="unit-title">${u.t}</div>
-        <div class="unit-sub">${app.cefr} · ${u.s}</div>
+        <div class="unit-sub">${u.s}</div>
         <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
       </div>
     `;
   }).join('');
 
   grid.querySelectorAll('.unit-card').forEach(c => {
-    c.onclick = () => openUnit(Number(c.dataset.n));
+    c.onclick = () => openUnit(c.dataset.id);
   });
 }
 
@@ -664,7 +683,7 @@ document.getElementById('searchInput').addEventListener('input', e => {
   for (const u of UNITS) {
     for (const [de, ko] of u.w) {
       if (de.toLowerCase().includes(q) || ko.toLowerCase().includes(q)) {
-        matches.push({ n: u.n, t: u.t, de, ko });
+        matches.push({ id: u.id, label: u.label, t: u.t, de, ko });
         if (matches.length >= 25) break;
       }
     }
@@ -672,28 +691,27 @@ document.getElementById('searchInput').addEventListener('input', e => {
   }
   if (!matches.length) { box.classList.add('hidden'); return; }
   box.innerHTML = matches.map(m => `
-    <div class="search-row" data-n="${m.n}">
+    <div class="search-row" data-id="${m.id}">
       <div>
         <div class="search-de">${m.de}</div>
         <div class="search-ko">${m.ko}</div>
       </div>
-      <div class="search-unit">${getAppLabel(m.n).label} · ${m.t}</div>
+      <div class="search-unit">${m.label} · ${m.t}</div>
     </div>
   `).join('');
   box.classList.remove('hidden');
   box.querySelectorAll('.search-row').forEach(r => {
-    r.onclick = () => openUnit(Number(r.dataset.n));
+    r.onclick = () => openUnit(r.dataset.id);
   });
 });
 
-function openUnit(n) {
-  currentUnit = UNITS.find(u => u.n === n);
+function openUnit(unitId) {
+  currentUnit = UNITS.find(u => u.id === unitId);
   if (!currentUnit) return;
-  const app = getAppLabel(currentUnit.n);
   document.getElementById('homeView').classList.add('hidden');
   document.getElementById('studyView').classList.remove('hidden');
-  document.getElementById('studyTitle').textContent = `${app.label} · ${currentUnit.t}`;
-  document.getElementById('studySub').textContent = `${app.cefr} · ${currentUnit.s} (${currentUnit.w.length}단어)`;
+  document.getElementById('studyTitle').textContent = `${currentUnit.label} · ${currentUnit.t}`;
+  document.getElementById('studySub').textContent = `${currentUnit.s} (${currentUnit.w.length}단어)`;
   filterUnknown = false;
   document.getElementById('filterUnknownBtn').classList.remove('active');
   buildDeck();
@@ -724,7 +742,7 @@ document.querySelectorAll('.mode-tab').forEach(t => t.onclick = () => setStudyMo
 function buildDeck(shuffle = false) {
   let items = [...currentUnit.w];
   if (filterUnknown) {
-    items = items.filter(w => getWordState(currentUnit.n, w[0]) !== 'known');
+    items = items.filter(w => getWordState(currentUnit.id, w[0]) !== 'known');
   }
   if (shuffle) {
     for (let i = items.length - 1; i > 0; i--) {
@@ -754,7 +772,7 @@ function renderCard() {
   document.getElementById('cardBackText').textContent = reverseMode ? de : ko;
   document.getElementById('speakBtnFront').classList.toggle('hidden', reverseMode);
 
-  const st = getWordState(currentUnit.n, de);
+  const st = getWordState(currentUnit.id, de);
   ['cardStatusFront', 'cardStatusBack'].forEach(id => {
     const el = document.getElementById(id);
     el.className = 'card-status ' + (st === 'known' ? 'known' : st === 'unknown' ? 'unknown' : 'hidden');
@@ -788,7 +806,7 @@ document.getElementById('markKnownBtn').onclick = () => markCurrent('known');
 document.getElementById('markUnknownBtn').onclick = () => markCurrent('unknown');
 function markCurrent(st) {
   if (!cardDeck.length) return;
-  setWordState(currentUnit.n, cardDeck[cardIdx][0], st);
+  setWordState(currentUnit.id, cardDeck[cardIdx][0], st);
   if (filterUnknown && st === 'known') {
     cardDeck.splice(cardIdx, 1);
     if (cardIdx >= cardDeck.length) cardIdx = 0;
@@ -812,14 +830,20 @@ document.getElementById('reverseBtn').onclick = function() {
   isFlipped = false;
   renderCard();
 };
-document.getElementById('prevUnitBtn').onclick = () => { if (currentUnit.n > 1) openUnit(currentUnit.n - 1); };
-document.getElementById('nextUnitBtn').onclick = () => { if (currentUnit.n < UNITS.length) openUnit(currentUnit.n + 1); };
+document.getElementById('prevUnitBtn').onclick = () => {
+  const idx = UNITS.findIndex(u => u.id === currentUnit.id);
+  if (idx > 0) openUnit(UNITS[idx - 1].id);
+};
+document.getElementById('nextUnitBtn').onclick = () => {
+  const idx = UNITS.findIndex(u => u.id === currentUnit.id);
+  if (idx >= 0 && idx < UNITS.length - 1) openUnit(UNITS[idx + 1].id);
+};
 
 // List mode
 function renderList() {
   const tbody = document.getElementById('wordTableBody');
   tbody.innerHTML = currentUnit.w.map(([de, ko]) => {
-    const st = getWordState(currentUnit.n, de);
+    const st = getWordState(currentUnit.id, de);
     return `
       <tr>
         <td style="font-weight:700">${de}</td>
@@ -831,9 +855,9 @@ function renderList() {
   }).join('');
 }
 window.toggleListWord = (de) => {
-  const cur = getWordState(currentUnit.n, de);
+  const cur = getWordState(currentUnit.id, de);
   const next = cur === 'known' ? 'unknown' : cur === 'unknown' ? null : 'known';
-  setWordState(currentUnit.n, de, next);
+  setWordState(currentUnit.id, de, next);
   renderList();
 };
 document.getElementById('hideMeaningBtn').onclick = function() {
@@ -842,11 +866,11 @@ document.getElementById('hideMeaningBtn').onclick = function() {
   renderList();
 };
 document.getElementById('markAllKnownBtn').onclick = () => {
-  currentUnit.w.forEach(w => setWordState(currentUnit.n, w[0], 'known'));
+  currentUnit.w.forEach(w => setWordState(currentUnit.id, w[0], 'known'));
   renderList();
 };
 document.getElementById('resetUnitBtn').onclick = () => {
-  currentUnit.w.forEach(w => setWordState(currentUnit.n, w[0], null));
+  currentUnit.w.forEach(w => setWordState(currentUnit.id, w[0], null));
   renderList();
 };
 
@@ -886,10 +910,10 @@ function renderQuiz() {
       if (btn.textContent === ko) {
         btn.classList.add('correct');
         quizScore++;
-        setWordState(currentUnit.n, de, 'known');
+        setWordState(currentUnit.id, de, 'known');
       } else {
         btn.classList.add('wrong');
-        setWordState(currentUnit.n, de, 'unknown');
+        setWordState(currentUnit.id, de, 'unknown');
         box.querySelectorAll('button').forEach(b => { if (b.textContent === ko) b.classList.add('correct'); });
       }
       setTimeout(() => { quizIdx++; renderQuiz(); }, 850);
