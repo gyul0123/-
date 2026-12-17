@@ -571,15 +571,39 @@ themeBtn.onclick = () => {
   themeBtn.textContent = isLight ? '다크 모드' : '라이트 모드';
 };
 
+// App-based Section & Unit mapping (S1~S8, 1030 units total)
+function getAppLabel(n) {
+  if (n <= 10) return { sec: 1, label: `S1 · U${n}`, cefr: 'Intro' };
+  if (n <= 40) return { sec: 2, label: `S2 · U${n - 10}`, cefr: 'A1' };
+  if (n <= 70) return { sec: 3, label: `S3 · U${n - 40}`, cefr: 'A1' };
+  if (n <= 130) return { sec: 4, label: `S4 · U${n - 70}`, cefr: 'A2' };
+  if (n <= 180) {
+    const idx = n - 131;
+    return { sec: 5, label: `S5 · U${idx * 5 + 1}~${(idx + 1) * 5}`, cefr: 'B1' };
+  }
+  if (n <= 230) {
+    const idx = n - 181;
+    return { sec: 6, label: `S6 · U${idx * 5 + 1}~${(idx + 1) * 5}`, cefr: 'B1' };
+  }
+  if (n <= 270) {
+    const idx = n - 231;
+    return { sec: 7, label: `S7 · U${idx * 5 + 1}~${(idx + 1) * 5}`, cefr: 'B2' };
+  }
+  const idx = n - 271;
+  return { sec: 8, label: `S8 · U${idx * 5 + 1}~${(idx + 1) * 5}`, cefr: 'B2' };
+}
+
 // Range tabs
 const RANGES = [
-  ['all', '전체 (310)'],
-  ['1-50', '1 ~ 50'],
-  ['51-100', '51 ~ 100'],
-  ['101-150', '101 ~ 150'],
-  ['151-200', '151 ~ 200'],
-  ['201-250', '201 ~ 250'],
-  ['251-310', '251 ~ 310'],
+  ['all', '전체 (1,030유닛)'],
+  ['sec-1', 'S1 · Intro'],
+  ['sec-2', 'S2 · A1'],
+  ['sec-3', 'S3 · A1'],
+  ['sec-4', 'S4 · A2'],
+  ['sec-5', 'S5 · B1'],
+  ['sec-6', 'S6 · B1'],
+  ['sec-7', 'S7 · B2'],
+  ['sec-8', 'S8 · B2'],
   ['review', '복습 필요']
 ];
 function renderRangeTabs() {
@@ -596,28 +620,30 @@ function renderUnits() {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
   const grid = document.getElementById('unitGrid');
   const filtered = UNITS.filter(u => {
+    const app = getAppLabel(u.n);
     if (currentRange === 'review') {
       const hasUnknown = u.w.some(w => getWordState(u.n, w[0]) === 'unknown');
       if (!hasUnknown) return false;
-    } else if (currentRange !== 'all') {
-      const [a, b] = currentRange.split('-').map(Number);
-      if (u.n < a || u.n > b) return false;
+    } else if (currentRange.startsWith('sec-')) {
+      const secNum = Number(currentRange.split('-')[1]);
+      if (app.sec !== secNum) return false;
     }
     if (!q) return true;
-    return String(u.n).includes(q) || u.s.toLowerCase().includes(q) || u.t.toLowerCase().includes(q);
+    return String(u.n).includes(q) || app.label.toLowerCase().includes(q) || u.s.toLowerCase().includes(q) || u.t.toLowerCase().includes(q);
   });
 
   grid.innerHTML = filtered.map(u => {
+    const app = getAppLabel(u.n);
     const knownCnt = u.w.filter(w => getWordState(u.n, w[0]) === 'known').length;
     const pct = Math.round((knownCnt / u.w.length) * 100);
     return `
       <div class="unit-card" data-n="${u.n}">
         <div class="unit-top">
-          <span class="unit-num">UNIT ${String(u.n).padStart(3,'0')}</span>
+          <span class="unit-num">${app.label}</span>
           <span class="unit-count">${knownCnt}/${u.w.length}</span>
         </div>
         <div class="unit-title">${u.t}</div>
-        <div class="unit-sub">${u.s}</div>
+        <div class="unit-sub">${app.cefr} · ${u.s}</div>
         <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
       </div>
     `;
@@ -651,7 +677,7 @@ document.getElementById('searchInput').addEventListener('input', e => {
         <div class="search-de">${m.de}</div>
         <div class="search-ko">${m.ko}</div>
       </div>
-      <div class="search-unit">UNIT ${m.n} · ${m.t}</div>
+      <div class="search-unit">${getAppLabel(m.n).label} · ${m.t}</div>
     </div>
   `).join('');
   box.classList.remove('hidden');
@@ -663,10 +689,11 @@ document.getElementById('searchInput').addEventListener('input', e => {
 function openUnit(n) {
   currentUnit = UNITS.find(u => u.n === n);
   if (!currentUnit) return;
+  const app = getAppLabel(currentUnit.n);
   document.getElementById('homeView').classList.add('hidden');
   document.getElementById('studyView').classList.remove('hidden');
-  document.getElementById('studyTitle').textContent = `UNIT ${String(currentUnit.n).padStart(3,'0')} · ${currentUnit.t}`;
-  document.getElementById('studySub').textContent = `${currentUnit.s} (${currentUnit.w.length}단어)`;
+  document.getElementById('studyTitle').textContent = `${app.label} · ${currentUnit.t}`;
+  document.getElementById('studySub').textContent = `${app.cefr} · ${currentUnit.s} (${currentUnit.w.length}단어)`;
   filterUnknown = false;
   document.getElementById('filterUnknownBtn').classList.remove('active');
   buildDeck();
