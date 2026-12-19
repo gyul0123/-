@@ -1214,13 +1214,7 @@
     var html = '';
     if (!p.messages.length && !chatUI.loading) {
       html += '<div class="g-welcome"><h3>독일어 티처에게 무엇이든 물어보세요</h3>' +
-        '<div class="g-sub" style="margin:0">문법 원리, 격변화, 어순, 작문 첨삭, 회화 연습까지 — 듀오링고 화면을 캡처해 붙여넣어도 됩니다.</div>' +
-        '<div class="g-quick">' +
-          '<button data-quick="die Pizza에서 왜 die를 써? 화자가 여자라서?">die Pizza에서 왜 die를 써? 화자가 여자라서?</button>' +
-          '<button data-quick="왜 Pizza가 여성명사야?">왜 Pizza가 여성명사야?</button>' +
-          '<button data-quick="ein과 einen 차이가 뭐야?">ein과 einen 차이가 뭐야?</button>' +
-          '<button data-quick="내 독일어 문장 첨삭해줘: Ich habe einen Hund und eine Katze.">내 독일어 문장 첨삭해줘</button>' +
-        '</div>';
+        '<div class="g-sub" style="margin:0">문법 원리, 격변화, 어순, 작문 첨삭, 회화 연습까지 — 듀오링고 화면을 캡처해 붙여넣어도 됩니다.</div>';
       if (!getActiveKey()) {
         html += '<div class="g-keycard"><b>AI 티처를 쓰려면 API 키가 필요합니다 (Gemini 또는 Groq).</b><br>Gemini: Google AI Studio <b>무료 티어</b> · Groq: Groq 콘솔 <b>무료 대용량(사진 인식 지원)</b>. 키를 한 번만 입력하면 이 브라우저(localStorage)에만 저장됩니다.<br>' +
           '<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">https://aistudio.google.com/apikey</a><br>' +
@@ -1258,8 +1252,6 @@
     scroll.innerHTML = html;
     scroll.scrollTop = scroll.scrollHeight;
 
-    var qb = scroll.querySelectorAll('[data-quick]');
-    for (var i = 0; i < qb.length; i++) qb[i].onclick = function () { $('gChatInput').value = this.getAttribute('data-quick'); sendChat(); };
     if ($('gWelcomeKeyBtn')) $('gWelcomeKeyBtn').onclick = function () { openKeyModal(); };
     var tb = scroll.querySelectorAll('[data-tts]');
     for (var j = 0; j < tb.length; j++) tb[j].onclick = function () {
