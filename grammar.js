@@ -12,6 +12,7 @@
   var CHAT_KEY = 'de_grammar_chat_v1';
   var KEY_KEY = 'de_grammar_gemini_key_v1';
   var MODEL_KEY = 'de_grammar_gemini_model_v1';
+  var SURFACE_KEY = 'de_gemini_surface_v1';
   var PROVIDER_KEY = 'de_ai_provider_v1';
   var GROQ_KEY = 'de_groq_api_key';
   var GROQ_MODEL_KEY = 'de_groq_model_v1';
@@ -665,11 +666,61 @@
     return out;
   }
 
-  /* ---- Gemini API ---- */
+  /* ---- Gemini API (AI Studio + Vertex AI Express Mode 자동 폴백) ---- */
+  var GEMINI_SURFACES = {
+    aistudio: { label: 'AI Studio', base: 'https://generativelanguage.googleapis.com/v1beta/models/' },
+    vertex: { label: 'Vertex AI Express', base: 'https://aiplatform.googleapis.com/v1beta1/publishers/google/models/' }
+  };
+  // Vertex AI Express Mode 키는 'AQ.' 접두사로 발급된다.
+  function isVertexExpressKey(apiKey) { return String(apiKey || '').indexOf('AQ.') === 0; }
+  function keyFingerprint(k) {
+    var s = String(k || ''), h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h * 33) + s.charCodeAt(i)) >>> 0;
+    return ('0000000' + h.toString(16)).slice(-8) + ':' + s.length;
+  }
+  function getGeminiSurface(apiKey) {
+    var rec = loadJSON(SURFACE_KEY, null);
+    if (!rec || rec.fp !== keyFingerprint(apiKey)) return 'aistudio';
+    return rec.surface === 'vertex' ? 'vertex' : 'aistudio';
+  }
+  function setGeminiSurface(apiKey, surface) {
+    saveJSON(SURFACE_KEY, { fp: keyFingerprint(apiKey), surface: surface === 'vertex' ? 'vertex' : 'aistudio' });
+  }
+  function resetGeminiSurfaceIfChanged(newKey) {
+    var rec = loadJSON(SURFACE_KEY, null);
+    if (rec && (!newKey || rec.fp !== keyFingerprint(newKey))) {
+      try { localStorage.removeItem(SURFACE_KEY); } catch (e) {}
+    }
+  }
+  function geminiSurfacePlan(apiKey) {
+    if (!isVertexExpressKey(apiKey)) return ['aistudio'];
+    return getGeminiSurface(apiKey) === 'vertex' ? ['vertex', 'aistudio'] : ['aistudio', 'vertex'];
+  }
+  function geminiEndpointUrl(surface, model, stream, apiKey) {
+    var cfg = GEMINI_SURFACES[surface] || GEMINI_SURFACES.aistudio;
+    return cfg.base + encodeURIComponent(model) + (stream ? ':streamGenerateContent?alt=sse&key=' : ':generateContent?key=') + encodeURIComponent(apiKey);
+  }
+  // Vertex AI는 contents의 모든 item에 role('user'|'model')이 필수이고 첫 항목이 user여야 한다.
+  function normalizeGeminiContents(contents) {
+    var out = [];
+    (contents || []).forEach(function (c) {
+      if (!c) return;
+      var role = c.role === 'model' ? 'model' : 'user';
+      var parts = (c.parts && c.parts.length) ? c.parts.slice() : [{ text: '' }];
+      if (!out.length) {
+        if (role === 'user') out.push({ role: 'user', parts: parts });
+        return;
+      }
+      var prev = out[out.length - 1];
+      if (prev.role === role) prev.parts = prev.parts.concat(parts);
+      else out.push({ role: role, parts: parts });
+    });
+    return out;
+  }
   function geminiRequestBody(systemPrompt, contents, maxTokens) {
     return {
       system_instruction: { parts: [{ text: systemPrompt }] },
-      contents: contents,
+      contents: normalizeGeminiContents(contents),
       generationConfig: { temperature: 0.6, maxOutputTokens: maxTokens || 2048 }
     };
   }
@@ -687,21 +738,47 @@
     var parts = (cand && cand.content && cand.content.parts) || [];
     return parts.map(function (p) { return p.text || ''; }).join('');
   }
-  function callGemini(apiKey, model, systemPrompt, contents, maxTokens, signal) {
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey);
-    var body = geminiRequestBody(systemPrompt, contents, maxTokens);
-    var opts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-    if (signal) opts.signal = signal;
-    return fetch(url, opts).then(function (res) {
-      if (!res.ok) return readErrorResponse(res);
-      return res.json().catch(function () { return {}; }).then(function (data) {
-        var text = extractPartsText(data).trim();
-        if (!text) {
-          var e2 = new Error('빈 응답' + (data.promptFeedback && data.promptFeedback.blockReason ? ' (차단: ' + data.promptFeedback.blockReason + ')' : '')); e2.status = 422; throw e2;
-        }
-        return text;
+  // AI Studio로 먼저 시도하고, 'AQ.'(Vertex Express) 키가 400/401/403으로 거절되면
+  // Vertex AI Express 엔드포인트로 자동 재시도한다. 성공한 경로는 SURFACE_KEY에 기억한다.
+  function geminiFetchWithSurface(apiKey, model, body, onDelta, signal, stream) {
+    var plan = geminiSurfacePlan(apiKey);
+    var lastErr = null, idx = 0;
+    function attempt() {
+      if (idx >= plan.length) {
+        if (lastErr) lastErr.vertexTried = plan.indexOf('vertex') >= 0;
+        return Promise.reject(lastErr);
+      }
+      var surface = plan[idx++];
+      var url = geminiEndpointUrl(surface, model, stream, apiKey);
+      var opts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+      if (signal) opts.signal = signal;
+      return fetch(url, opts).then(function (res) {
+        if (!res.ok) return readErrorResponse(res);
+        setGeminiSurface(apiKey, surface);
+        if (stream) return streamSseGeneric(res, 'gemini', geminiDeltaExtractor, onDelta, model);
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          var text = extractPartsText(data).trim();
+          if (!text) {
+            var e2 = new Error('빈 응답' + (data.promptFeedback && data.promptFeedback.blockReason ? ' (차단: ' + data.promptFeedback.blockReason + ')' : '')); e2.status = 422; throw e2;
+          }
+          return text;
+        });
+      }).catch(function (err) {
+        lastErr = err;
+        if (err && err.name === 'AbortError') throw err;
+        if (err && [400, 401, 403].indexOf(err.status) >= 0 && idx < plan.length) return attempt();
+        throw err;
       });
-    });
+    }
+    return attempt();
+  }
+  function callGemini(apiKey, model, systemPrompt, contents, maxTokens, signal) {
+    var body = geminiRequestBody(systemPrompt, contents, maxTokens);
+    return geminiFetchWithSurface(apiKey, model, body, null, signal, false);
+  }
+  function testGeminiConnection(apiKey, model, signal) {
+    var testContents = [{ role: 'user', parts: [{ text: '안녕' }] }];
+    return callGemini(apiKey, model, '짧게 한국어로 인사만 해줘.', testContents, /2\.5-pro/.test(model) ? 512 : 64, signal);
   }
   /* ---- 공통 SSE 스트리밍 리더 (Gemini·Groq 공용) ---- */
   function parseSseJson(s) {
@@ -792,14 +869,8 @@
     return { text: text, blocked: blocked };
   }
   function streamGeminiRequest(apiKey, model, systemPrompt, contents, maxTokens, onDelta, signal) {
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(apiKey);
     var body = geminiRequestBody(systemPrompt, contents, maxTokens);
-    var opts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-    if (signal) opts.signal = signal;
-    return fetch(url, opts).then(function (res) {
-      if (!res.ok) return readErrorResponse(res);
-      return streamSseGeneric(res, 'gemini', geminiDeltaExtractor, onDelta, model);
-    });
+    return geminiFetchWithSurface(apiKey, model, body, onDelta, signal, true);
   }
   /* 스트리밍 실패(SSE 파싱·환경 미지원·네트워크) 시 같은 모델을 일반 generateContent로 폴백 */
   function callGeminiStream(apiKey, model, systemPrompt, contents, maxTokens, onDelta, signal) {
@@ -968,6 +1039,7 @@
     if (err.name === 'TypeError') return '네트워크 오류: 인터넷 연결 또는 광고 차단 설정을 확인하고 다시 시도해 주세요.';
     if (err.status === 400 || err.status === 401 || err.status === 403) {
       if (err.provider === 'groq') return 'Groq API 키 오류: 키가 올바른지 확인해 주세요. Groq 콘솔(https://console.groq.com/keys)에서 새 키를 발급받을 수 있습니다.';
+      if (err.vertexTried) return 'API 키 오류: Google AI Studio와 Vertex AI Express 모드 어디서도 키가 승인되지 않았습니다. 키가 올바른지 확인해 주세요. (Vertex AI Express 키는 AQ.로 시작합니다) Google AI Studio(https://aistudio.google.com/apikey)에서 새 키를 발급받을 수 있습니다.';
       return 'API 키 오류: 키가 올바른지 확인해 주세요. Google AI Studio(https://aistudio.google.com/apikey)에서 새 키를 발급받을 수 있습니다.';
     }
     if (err.status === 429) return '한도 초과(429): 무료 한도를 넘었습니다. 잠시 후 다시 시도하거나 설정에서 다른 모델·공급자를 골라 보세요.';
@@ -1400,6 +1472,7 @@
     $('gKeySave').onclick = function () {
       var gk = ($('gKeyInput').value || '').trim();
       if (gk) localStorage.setItem(KEY_KEY, gk); else localStorage.removeItem(KEY_KEY);
+      resetGeminiSurfaceIfChanged(gk);
       localStorage.setItem(MODEL_KEY, $('gModelSelect').value);
       var qk = ($('gGroqKeyInput').value || '').trim();
       if (qk) localStorage.setItem(GROQ_KEY, qk); else localStorage.removeItem(GROQ_KEY);
@@ -1415,15 +1488,15 @@
       var provName = prov === 'groq' ? 'Groq' : 'Gemini';
       if (!k) { msg.className = 'g-modal-msg bad'; msg.textContent = provName + ' API 키를 입력해 주세요.'; return; }
       msg.className = 'g-modal-msg'; msg.textContent = '테스트 중... (' + provName + ' · ' + m + ')';
-      var testContents = [{ role: 'user', parts: [{ text: '안녕' }] }];
       var testCall;
       if (prov === 'groq') {
-        testCall = callGroq(k, m, '짧게 한국어로 인사만 해줘.', testContents, m === 'openai/gpt-oss-120b' ? 2048 : 64);
+        testCall = callGroq(k, m, '짧게 한국어로 인사만 해줘.', [{ role: 'user', parts: [{ text: '안녕' }] }], m === 'openai/gpt-oss-120b' ? 2048 : 64);
       } else {
-        testCall = callGemini(k, m, '짧게 한국어로 인사만 해줘.', testContents, m === 'gemini-2.5-pro' ? 512 : 64);
+        testCall = testGeminiConnection(k, m);
       }
       testCall.then(function (t) {
-        msg.className = 'g-modal-msg ok'; msg.textContent = '연결 성공 (' + provName + ' · ' + m + '): ' + t.slice(0, 60);
+        var via = prov === 'gemini' && isVertexExpressKey(k) ? ' · ' + ((GEMINI_SURFACES[getGeminiSurface(k)] || {}).label || '') : '';
+        msg.className = 'g-modal-msg ok'; msg.textContent = '연결 성공 (' + provName + via + ' · ' + m + '): ' + t.slice(0, 60);
       }).catch(function (err) {
         msg.className = 'g-modal-msg bad'; msg.textContent = errMessage(err);
       });
