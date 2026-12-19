@@ -23,11 +23,11 @@
     'gemini-2.0-flash': { desc: '안정 폴백', long: '가볍고 안정적인 대체 모델. 다른 모델이 막힐 때 폴백으로 씁니다.' }
   };
   var FALLBACK_FAST = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-  var GROQ_DEFAULT_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
-  var GROQ_VISION_FALLBACK = 'meta-llama/llama-4-scout-17b-16e-instruct';
-  var GROQ_MODELS = ['meta-llama/llama-4-scout-17b-16e-instruct', 'openai/gpt-oss-120b'];
+  var GROQ_DEFAULT_MODEL = 'qwen/qwen3.8-27b';
+  var GROQ_VISION_FALLBACK = 'qwen/qwen3.8-27b';
+  var GROQ_MODELS = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b'];
   var GROQ_MODEL_INFO = {
-    'meta-llama/llama-4-scout-17b-16e-instruct': { desc: '추천 · 사진/스크린샷 첨부 지원 · 초고속', short: 'llama-4-scout', vision: true },
+    'qwen/qwen3.8-27b': { desc: '추천 · 사진/스크린샷 첨부 지원 · 초고속', short: 'qwen3.8-27b', vision: true },
     'openai/gpt-oss-120b': { desc: '고성능 텍스트 전용', short: 'gpt-oss-120b', vision: false }
   };
   function fallbackOrder(primary) {
@@ -858,13 +858,18 @@
     return out;
   }
   function groqRequestBody(model, systemPrompt, contents, maxTokens, stream) {
-    return {
+    var body = {
       model: model,
       messages: contentsToGroqMessages(contents, systemPrompt),
       temperature: 0.6,
       max_tokens: maxTokens || 2048,
       stream: !!stream
     };
+    if (model === 'qwen/qwen3.8-27b') {
+      body.reasoning_effort = 'none';
+      body.reasoning_format = 'hidden';
+    }
+    return body;
   }
   function callGroq(apiKey, model, systemPrompt, contents, maxTokens, signal) {
     var url = 'https://api.groq.com/openai/v1/chat/completions';
