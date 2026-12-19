@@ -16,14 +16,15 @@
   var PROVIDER_KEY = 'de_ai_provider_v1';
   var GROQ_KEY = 'de_groq_api_key';
   var GROQ_MODEL_KEY = 'de_groq_model_v1';
-  var DEFAULT_MODEL = 'gemini-2.5-flash';
-  var GEMINI_MODELS = ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  var DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+  var GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-flash-latest'];
   var GEMINI_MODEL_INFO = {
-    'gemini-2.5-pro': { desc: '최고 성능 · 정밀 문법/작문', long: '최고 성능 모델. 복잡한 문법 설명·긴 작문 첨삭에 강하지만 응답이 느리고 무료 할당량이 적습니다.' },
-    'gemini-2.5-flash': { desc: '빠른 응답 · 기본 추천', long: '빠른 응답과 품질의 균형. 일상 질문·회화 연습에 기본 추천합니다.' },
-    'gemini-2.0-flash': { desc: '안정 폴백', long: '가볍고 안정적인 대체 모델. 다른 모델이 막힐 때 폴백으로 씁니다.' }
+    'gemini-3.5-flash-lite': { desc: '기본 · 초고속', long: '가장 빠르고 가벼운 기본 모델. 일상 질문·회화 연습에 기본 추천합니다.' },
+    'gemini-3.5-flash': { desc: '고성능 · 빠른 응답', long: '빠른 응답과 품질의 균형. 문법 설명·작문 첨삭에 뛰어납니다.' },
+    'gemini-3.8-flash': { desc: '최신 고성능 · 정밀 문법/작문', long: '최신 고성능 모델. 복잡한 문법 설명·긴 작문 첨삭에 강합니다.' },
+    'gemini-flash-latest': { desc: '최신 Flash 별칭', long: 'Google이 지정한 최신 Flash 모델을 자동으로 따라가는 별칭입니다.' }
   };
-  var FALLBACK_FAST = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  var FALLBACK_FAST = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
   var GROQ_DEFAULT_MODEL = 'qwen/qwen3.8-27b';
   var GROQ_VISION_FALLBACK = 'qwen/qwen3.8-27b';
   var GROQ_MODELS = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b'];
@@ -32,9 +33,10 @@
     'openai/gpt-oss-120b': { desc: '고성능 텍스트 전용', short: 'gpt-oss-120b', vision: false }
   };
   function fallbackOrder(primary) {
-    if (primary === 'gemini-2.5-pro') return ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'];
-    if (primary === 'gemini-2.0-flash') return ['gemini-2.0-flash', 'gemini-2.5-flash'];
-    return ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    if (GEMINI_MODELS.indexOf(primary) < 0) primary = DEFAULT_GEMINI_MODEL;
+    var out = [primary];
+    GEMINI_MODELS.forEach(function (m) { if (out.indexOf(m) < 0) out.push(m); });
+    return out;
   }
   function fallbackChainText(primary) {
     var rest = fallbackOrder(primary).slice(1);
@@ -540,10 +542,16 @@
   function saveChat() { saveJSON(CHAT_KEY, chat); }
   function activeProject() { return chat.projects.filter(function (p) { return p.id === chat.activeId; })[0] || chat.projects[0]; }
   function getApiKey() { return (localStorage.getItem(KEY_KEY) || '').trim(); }
+  function migrateGeminiModel() {
+    try {
+      var m = localStorage.getItem(MODEL_KEY) || '';
+      if (m && GEMINI_MODELS.indexOf(m) < 0) localStorage.setItem(MODEL_KEY, DEFAULT_GEMINI_MODEL);
+    } catch (e) {}
+  }
   function getModel() {
     var m = '';
     try { m = localStorage.getItem(MODEL_KEY) || ''; } catch (e) {}
-    return GEMINI_MODELS.indexOf(m) >= 0 ? m : DEFAULT_MODEL;
+    return GEMINI_MODELS.indexOf(m) >= 0 ? m : DEFAULT_GEMINI_MODEL;
   }
   function getProvider() {
     try { return localStorage.getItem(PROVIDER_KEY) === 'groq' ? 'groq' : 'gemini'; } catch (e) { return 'gemini'; }
@@ -777,8 +785,9 @@
     return geminiFetchWithSurface(apiKey, model, body, null, signal, false);
   }
   function testGeminiConnection(apiKey, model, signal) {
+    var testModel = GEMINI_MODELS.indexOf(model) >= 0 ? model : DEFAULT_GEMINI_MODEL;
     var testContents = [{ role: 'user', parts: [{ text: '안녕' }] }];
-    return callGemini(apiKey, model, '짧게 한국어로 인사만 해줘.', testContents, /2\.5-pro/.test(model) ? 512 : 64, signal);
+    return callGemini(apiKey, testModel, '짧게 한국어로 인사만 해줘.', testContents, 64, signal);
   }
   /* ---- 공통 SSE 스트리밍 리더 (Gemini·Groq 공용) ---- */
   function parseSseJson(s) {
@@ -998,7 +1007,7 @@
   }
   function modelMaxTokens(provider, model) {
     if (provider === 'groq') return model === 'openai/gpt-oss-120b' ? 8192 : 2048;
-    return /2\.5-pro/.test(model) ? 8192 : 4096;
+    return (model === 'gemini-3.8-flash' || model === 'gemini-3.5-flash') ? 8192 : 4096;
   }
   function retryable(err) { return err && (err.name === 'TypeError' || [404, 429, 500, 502, 503, 504].indexOf(err.status) >= 0); }
   function generateWithFallback(provider, apiKey, contents, onDelta, signal, onModelSwitch) {
@@ -1517,6 +1526,7 @@
   }
 
   function boot() {
+    migrateGeminiModel();
     // app level tabs
     var tabs = document.querySelectorAll('#appTabs .app-tab');
     for (var i = 0; i < tabs.length; i++) tabs[i].addEventListener('click', function () { switchApp(this.getAttribute('data-app')); });
