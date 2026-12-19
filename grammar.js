@@ -77,10 +77,10 @@
     if (gram) gram.classList.toggle('hidden', app !== 'grammar');
     var gp = $('globalProgress'), grp = $('grammarProgress');
     if (gp) gp.style.display = app === 'vocab' ? '' : 'none';
-    if (grp) grp.style.display = app === 'grammar' ? '' : 'none';
+    if (grp) grp.style.display = 'none';
     var tabs = document.querySelectorAll('#appTabs .app-tab');
     for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('active', tabs[i].getAttribute('data-app') === app);
-    if (app === 'grammar') updateProgressPill();
+    if (app === 'grammar') { updateProgressPill(); fitChatInput(); }
     window.scrollTo(0, 0);
   }
 
@@ -582,6 +582,10 @@
   };
   var BASE_PROMPT = [
     '너는 "독일어 학습" 사이트의 AI 독일어 튜터다. 학습자는 한국의 고등학생이며 듀오링고 한국어→독일어 코스(SECTION 01~08, A1~B2)를 공부하고 있다.',
+    '답변 톤·형식(최우선):',
+    '- 서론·인사말·감정 표현·칭찬·1인칭 자기지칭("나는 ~", "저는 ~")·불필요한 어미("설명해 드리겠습니다", "~하십니다")를 일체 쓰지 않는다.',
+    '- "안녕하세요", "좋은 질문입니다", "설명해 드리겠습니다" 같은 AI 상투어와 "자, 그럼~", "좋은 질문이에요!" 같은 대화체 접속사·감탄사를 쓰지 않는다.',
+    '- 첫 줄부터 바로 핵심 결론을 내리고, 원리·규칙·예외·예문만 건조한 요약·메모형(개조식/명사형 종결 또는 군더더기 없는 간결한 문장)으로 정리한다.',
     '답변 원칙:',
     '1. 한국어로, 핵심부터 짧고 명확하게 답한다. 인사말·군더더기·반복을 넣지 않는다.',
     '2. 문법은 "왜 그런지" 원리부터 설명한다. 명사의 성은 화자 성별이 아니라 명사 자체의 문법적 성(Gender)이다. 여성 어미(-ung/-heit/-keit/-schaft/-ion/-tät/-ik/-ei/-in, 대부분 -a/-e), 남성 어미(-er/-ling/-ner/-or/-ismus/-ig, 요일·월·계절·날씨·술), 중성 어미(-chen/-lein/-ment/-um/-o/-nis, Ge-, 동사 명사화)와 예외를 함께 짚는다.',
@@ -1072,6 +1076,16 @@
   }
 
   /* ---- Chat render ---- */
+  function fitChatInput() {
+    var el = $('gChatInput');
+    if (!el) return;
+    el.style.height = 'auto';
+    var max = 140;
+    var full = el.scrollHeight + 2; // border-box: scrollHeight excludes the 1px top/bottom border
+    el.style.height = Math.min(full, max) + 'px';
+    el.style.overflowY = full > max ? 'auto' : 'hidden';
+  }
+
   function initChat() {
     chat = loadChat();
     $('gViewChat').innerHTML =
@@ -1093,8 +1107,8 @@
             '<div class="g-attach-preview hidden" id="gAttachPreview"></div>' +
             '<div class="g-composer-row">' +
               '<label class="g-btn" id="gAttachBtn" style="cursor:pointer">이미지<input type="file" id="gFileInput" accept="image/*" style="display:none"></label>' +
-              '<textarea id="gChatInput" class="g-chat-input" placeholder="독일어 질문을 입력하세요 (Shift+Enter 줄바꿈 · 이미지 붙여넣기 가능)"></textarea>' +
-              '<button class="g-btn pri" id="gSendBtn" style="padding:10px 16px">전송</button>' +
+              '<textarea id="gChatInput" class="g-chat-input" rows="1" placeholder="독일어 질문 또는 사진 첨부..."></textarea>' +
+              '<button class="g-btn pri" id="gSendBtn">전송</button>' +
             '</div>' +
           '</div>' +
         '</section>' +
@@ -1112,7 +1126,10 @@
     $('gDrawerBack').onclick = function () { $('gSidebar').classList.remove('open'); $('gDrawerBack').classList.remove('open'); };
     $('gSendBtn').onclick = function () { sendChat(); };
     var input = $('gChatInput');
-    input.addEventListener('input', function () { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; });
+    input.addEventListener('input', fitChatInput);
+    fitChatInput();
+    window.addEventListener('resize', fitChatInput);
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(fitChatInput);
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } });
     input.addEventListener('paste', function (e) {
       var items = (e.clipboardData && e.clipboardData.items) || [];
@@ -1312,7 +1329,7 @@
     if (!key) { openKeyModal((provider === 'groq' ? 'Groq' : 'Gemini') + ' API 키를 먼저 입력해 주세요.'); return; }
     var p = activeProject();
     p.messages.push({ role: 'user', text: text || '첨부한 이미지를 봐주세요.', image: img ? { mime: img.mime, data: img.data } : null });
-    input.value = ''; input.style.height = 'auto';
+    input.value = ''; fitChatInput();
     chatUI.pendingImage = null;
     var contents = buildContents(p);
     var modelMsg = { role: 'model', text: '', streaming: true, note: '', model: '' };
