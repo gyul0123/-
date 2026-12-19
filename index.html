@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>DEUTSCH 310 — 독일어 유닛별 클래스카드</title>
+<title>DEUTSCH LAB — 독일어 학습 (단어장 · 문법 티처 · AI 티처)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;900&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
@@ -395,22 +395,28 @@ main { max-width: 1120px; margin: 0 auto; padding: 16px; }
   .word-table button { white-space: nowrap; }
 }
 </style>
+<link rel="stylesheet" href="grammar.css">
 </head>
 <body>
 <header>
   <div class="header-inner">
     <div class="brand" id="goHome">
-      <h1>DEUTSCH 310</h1>
-      <span>독일어 310유닛 · 6,927단어 클래스카드</span>
+      <h1>DEUTSCH LAB</h1>
+      <span>독일어 학습 · 단어장 · 문법 티처 · AI 티처</span>
     </div>
     <div class="header-stats">
       <div class="stat-pill" id="globalProgress">암기 0 / 6,927</div>
+      <div class="stat-pill" id="grammarProgress" style="display:none">학습 0 / 36</div>
       <button class="theme-btn" id="themeToggle">라이트 모드</button>
     </div>
   </div>
+  <nav id="appTabs" aria-label="학습 영역 전환">
+    <button class="app-tab active" data-app="vocab">단어장</button>
+    <button class="app-tab" data-app="grammar">문법 티처 · AI 티처</button>
+  </nav>
 </header>
 
-<main>
+<main id="vocabApp">
   <!-- Home View: Sections S1~S8 -->
   <section id="homeView">
     <div class="toolbar">
@@ -522,6 +528,24 @@ main { max-width: 1120px; margin: 0 auto; padding: 16px; }
     </div>
   </section>
 </main>
+
+<!-- ===== 독일어 문법 티처 · AI 티처 ===== -->
+<div id="grammarApp" class="hidden">
+  <div class="g-subnav">
+    <div class="range-tabs g-maintabs" id="gMainTabs">
+      <button class="range-tab active" data-gview="chat">AI 티처</button>
+      <button class="range-tab" data-gview="learn">개념 학습</button>
+      <button class="range-tab" data-gview="qa">티처 Q&amp;A</button>
+      <button class="range-tab" data-gview="quiz">문법 퀴즈</button>
+      <button class="range-tab" data-gview="sheets">표/치트시트</button>
+    </div>
+  </div>
+  <div id="gViewChat" class="g-view"></div>
+  <div id="gViewLearn" class="g-view hidden"></div>
+  <div id="gViewQa" class="g-view hidden"></div>
+  <div id="gViewQuiz" class="g-view hidden"></div>
+  <div id="gViewSheets" class="g-view hidden"></div>
+</div>
 
 <script src="vocab.js"></script>
 <script>
@@ -1015,5 +1039,9 @@ updateGlobalStats();
 renderRangeTabs();
 renderUnits();
 </script>
+<script src="grammar-data.js"></script>
+<script src="grammar-data2.js"></script>
+<script src="grammar-data3.js"></script>
+<script src="grammar.js"></script>
 </body>
 </html>
